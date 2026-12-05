@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -322,7 +328,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <div class="split">
     <div class="txt">
       <p>Find the capacitance per unit length between two long, parallel conducting wires of radius <span class="m">a</span> whose axes are a distance <span class="m">D</span> apart.</p>
-      <p>Replace the wires by line charges <span class="m">\pm\rho_\ell</span>, a distance <span class="m">d</span> apart, each <span class="m">d_i=a^2/d</span> from its wire’s axis: <span class="m">D=d+d_i</span>.</p>
+      <p>Replace the wires by line charges <span class="m">\pm\rho_\ell</span>, each <span class="m">d_i=a^2/d</span> from its own wire’s axis, where <span class="m">d</span> is the distance from one wire’s axis to the other wire’s line charge: <span class="m">D=d+d_i</span>.</p>
       <div class="eq">V_1=\frac{\rho_\ell}{2\pi\varepsilon_0}\ln\frac{d}{a},\quad V_2=-V_1,\quad d=\frac{D+\sqrt{D^2-4a^2}}{2}</div>
       <div class="eq">C'=\frac{\rho_\ell}{V_1-V_2}=\frac{\pi\varepsilon_0}{\ln\left[\frac{D}{2a}+\sqrt{\left(\frac{D}{2a}\right)^2-1}\right]}=\frac{\pi\varepsilon_0}{\text{cosh}^{-1}\left(D/2a\right)}</div>
       <p>For <span class="m">D\gg a</span>: <span class="m">C'\approx\pi\varepsilon_0/\ln\left(D/a\right)</span> F/m.</p>
@@ -454,7 +460,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -462,7 +478,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1108,7 +1126,7 @@ SIM('wedge', h => {
     lab(g, '(b)', V.X(-1.3), V.Y(-0.5), COL.mute, { size: 16, align: 'center', it: false });
     dot(g, V.X(P.x), V.Y(P.y), 7, COL.ink); lab(g, 'P', V.X(P.x) + 12, V.Y(P.y) - 12);
     const p = ph(P.x, P.y), r = Math.hypot(P.x, P.y), ina = p < al, E = ina ? V0 / (al * r) : V0 / ((TAU - al) * r);
-    ro(`<span>P: r = ${r.toFixed(2)}, φ = ${(p * 180 / Math.PI).toFixed(0)}°, region <b>${ina ? '(a)' : '(b)'}</b></span><span>V = <b>${fm(Vf(P.x, P.y))}</b></span><span>|E| = V₀/(${ina ? 'α' : '2π − α'}) r = <b>${fm(E)}</b></span>`);
+    ro(`<span>P: r = ${r.toFixed(2)}, φ = ${(p * 180 / Math.PI).toFixed(0)}°, region <b>${ina ? '(a)' : '(b)'}</b></span><span>V = <b>${fm(Vf(P.x, P.y))}</b></span><span>|E| = V₀/[${ina ? 'α' : '(2π − α)'} r] =<b>${fm(E)}</b></span>`);
   } };
 });
 
@@ -1249,7 +1267,7 @@ SIM('twowire', h => {
     for (const [x, c, s] of [[x1, COL.coral, '1'], [x2, COL.teal, '2']]) { g.fillStyle = c === COL.coral ? CORA(.3) : TEALA(.3); g.beginPath(); g.arc(V.X(x), V.Y(0), a * V.s, 0, TAU); g.fill(); g.strokeStyle = c; g.lineWidth = 2; g.stroke(); text(g, s, V.X(x), V.Y(a) - 14, { size: 16, col: c, align: 'center' }); dot(g, V.X(x), V.Y(0), 3, INK(.6)); }
     for (const c of L) { dot(g, V.X(c.x), V.Y(0), 5, COL.ink); }
     const yb = V.Y(-a) + 24; poly(g, [[V.X(x2), yb], [V.X(x1), yb]], INK(.5), 1); text(g, 'D', V.X(0), yb + 12, { size: 16, col: COL.ink, math: true, it: true, align: 'center' });
-    poly(g, [[V.X(L[1].x), yb - 10], [V.X(L[0].x), yb - 10]], INK(.3), 1, [3, 3]); text(g, 'd', V.X(0), yb - 22, { size: 15, col: COL.soft, math: true, it: true, align: 'center', halo: true });
+    poly(g, [[V.X(x2), yb - 10], [V.X(L[0].x), yb - 10]], INK(.3), 1, [3, 3]); text(g, 'd', V.X((x2 + L[0].x) / 2), yb - 22, { size: 15, col: COL.soft, math: true, it: true, align: 'center', halo: true });
     const bx = plotBox(W, H, nw, [0.56, 0.68, 0.38, 0.2], [0.18, 0.52, 0.74, 0.17]);
     g.fillStyle = BG(0.88); g.fillRect(bx.x - 40, bx.y - 26, bx.w + 52, bx.h + 58);
     const Cx = r => Math.PI / Math.log(r / 2 + Math.sqrt(r * r / 4 - 1)), Ca = r => Math.PI / Math.log(r);

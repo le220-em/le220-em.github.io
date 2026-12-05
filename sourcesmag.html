@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -242,7 +248,8 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <div class="split">
     <div class="txt">
       <p>Let charge <span class="m">q_i</span> sit at <span class="m">\left(x_i,y_i,z_i\right)</span> and move with velocity <span class="m">\vec{v}_i</span>. The fields simply add:</p>
-      <div class="eq">\vec{B}=\sum_{i=1}^{N}\frac{\mu_0}{4\pi}q_i\vec{v}_i\times\frac{\left(x-x_i\right)\hat{i}+\left(y-y_i\right)\hat{j}+\left(z-z_i\right)\hat{k}}{\left[\left(x-x_i\right)^2+\left(y-y_i\right)^2+\left(z-z_i\right)^2\right]^{3/2}}</div>
+      <div class="eq">\vec{B}=\sum_{i=1}^{N}\frac{\mu_0}{4\pi}\frac{q_i\vec{v}_i\times\vec{r}_i}{\left|\vec{r}_i\right|^3}</div>
+      <div class="eq">\vec{r}_i=\left(x-x_i\right)\hat{i}+\left(y-y_i\right)\hat{j}+\left(z-z_i\right)\hat{k}</div>
       <p>Charges running around a ring: at a point on the axis their sideways contributions cancel more and more completely as <span class="m">N</span> grows, and the total becomes the field of a current loop.</p>
       <p class="note">Change the number of charges and move the observation point.</p>
     </div>
@@ -269,7 +276,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <h2>Force between two parallel wires</h2>
   <div class="split">
     <div class="txt">
-      <p>Two long parallel wires a distance <span class="m">a</span> apart carry currents <span class="m">I_1</span> and <span class="m">I_2</span> along <span class="m">+x</span>. Wire 2 makes <span class="m">B_2=\mu_0I_2/2\pi a</span> at wire 1, and a length <span class="m">l</span> of wire 1 feels</p>
+      <p>Two long parallel wires a distance <span class="m">a</span> apart carry currents <span class="m">I_1</span> and <span class="m">I_2</span> along <span class="m">+x</span>; wire 1 lies a distance <span class="m">a</span> from wire 2 along <span class="m">+z</span>. Wire 2 makes <span class="m">B_2=\mu_0I_2/2\pi a</span> at wire 1, and a length <span class="m">l</span> of wire 1 feels</p>
       <div class="eq">\vec{F}_{12}=I_1\vec{l}\times\vec{B}_2=I_1\left(l\,\hat{i}\right)\times\left(-\frac{\mu_0I_2}{2\pi a}\hat{j}\right)=-\frac{\mu_0I_1I_2l}{2\pi a}\hat{k}</div>
       <ul>
         <li>Currents in the <b>same</b> direction attract; <b>opposite</b> currents repel.</li>
@@ -493,6 +500,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
       <p>Per unit height that is a surface current, like a solenoid’s:</p>
       <div class="eq">K=\frac{I_{eq}}{L}=\frac{N\mu}{AL}=M</div>
       <div class="eq">B_M=\mu_0K=\mu_0M\;\Rightarrow\;\vec{B}_M=\mu_0\vec{M}</div>
+      <p class="small">In vector form the bound surface current is <span class="m">\vec{K}_b=\vec{M}\times\hat{n}</span> (<span class="m">\hat{n}</span> the outward normal); a non-uniform <span class="m">\vec{M}</span> also gives a volume current <span class="m">\vec{J}_b=\nabla\times\vec{M}</span>.</p>
     </div>
     <div class="sim" data-sim="eqcur"><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -697,7 +705,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -705,7 +723,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1385,12 +1405,12 @@ SIM('wire3d', h => {
   orbit(S, C);
   let ph = 0;
   return { frame(t, dt) {
-    const nw = S.W < 560; C.zoom = nw ? 0.16 : 0.19; ph += dt * 30 * st.d;
+    const nw = S.W < 560; C.zoom = nw ? 0.16 : 0.19; ph += dt * 30;
     const g = S.begin(), s = st.d, ring = (r, z, col, w, n = 3) => { C.line(g, circle3(r, z, 72), col, w); for (let k = 0; k < n; k++) { const a = k / n * TAU + 0.4; const p = [r * Math.cos(a), r * Math.sin(a), z], tg = [-Math.sin(a) * s, Math.cos(a) * s, 0]; C.arrow(g, V3.sub(p, V3.mul(tg, 0.12)), V3.add(p, V3.mul(tg, 0.12)), col, w, 9); } };
     for (const z of [-1.3, 1.3]) for (const r of [0.55, 1.0, 1.5]) ring(r, z, TEALA(.4), 1.1);
     const rr = 0.25 + st.r * 0.13; ring(rr, 0.2, COL.teal, 2.4, 4); lab3(C, g, 'r', [rr / 2, 0, 0.32], { col: COL.mute, size: 17 }); C.line(g, [[0, 0, 0.2], [rr, 0, 0.2]], INK(.4), 1, [3, 4]);
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, c = [1.25 * Math.cos(a), 1.25 * Math.sin(a), -0.6], tg = [-Math.sin(a) * s, Math.cos(a) * s, 0]; C.line(g, [c, V3.add(c, V3.mul(tg, 0.2))], COL.coral, 3); C.line(g, [c, V3.sub(c, V3.mul(tg, 0.2))], INK(.45), 3); }
-    const WP = [C.P(0, 0, -2.2), C.P(0, 0, 2.2)]; poly(g, WP, COL.sand, 4); flowDots(g, s > 0 ? WP : WP.slice().reverse(), Math.abs(ph), 24, COL.ink, 2.4);
+    const WP = [C.P(0, 0, -2.2), C.P(0, 0, 2.2)]; poly(g, WP, COL.sand, 4); flowDots(g, s > 0 ? WP : WP.slice().reverse(), ph, 24, COL.ink, 2.4);
     C.arrow(g, [0, 0, 1.5], [0, 0, 1.5 + 0.55 * s], COL.ink, 2.2, 10); lab3(C, g, 'I', [0.25, 0, 1.75 + 0.3 * s], { col: COL.ink });
     const cur = []; for (let k = 0; k <= 30; k++) { const a = -0.6 + k / 30 * 4.6 * s; cur.push([0.32 * Math.cos(a), 0.32 * Math.sin(a), 1.95]); } C.line(g, cur, COL.ink, 1.6); { const p = C.P(...cur[29]), q = C.P(...cur[30]); arrow(g, p[0], p[1], q[0], q[1], COL.ink, 1.6, 9); }
     lab3(C, g, 'B', [1.6, 0, -1.3], { col: COL.teal });
@@ -1660,7 +1680,7 @@ SIM('solenoid', (h, o) => {
       const SP = P.map(p => [V.X(p[0]), V.Y(p[1])]); poly(g, SP, COL.teal, 2, [7, 5]);
       for (let i = 0; i < 4; i++) { const a = SP[i], b = SP[i + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); arrow(g, mx - (b[0] - a[0]) / L2 * 8, my - (b[1] - a[1]) / L2 * 8, mx + (b[0] - a[0]) / L2 * 8, my + (b[1] - a[1]) / L2 * 8, COL.teal, 2, 10); text(g, '3412'[i], mx + (i === 1 ? 10 : i === 3 ? -20 : -4), my + (i === 0 ? 18 : i === 2 ? -12 : 0), { size: 16, col: COL.teal, halo: true }); }
       g.fillStyle = COL.teal; g.beginPath(); g.arc(V.X(x0), V.Y(y0), 6, 0, TAU); g.fill();
-      ro(`<span>∮B·ds ≈ <b>${circ.toFixed(2)}</b> μ₀I</span><span>turns enclosed × I = <b>${enc}</b> I</span><span>inside: B ≈ <b>${Bc.toFixed(2)}</b> μ₀I &nbsp; μ₀nI = <b>${n.toFixed(2)}</b> μ₀I (per unit R)</span>`);
+      ro(`<span>∮B·ds ≈ <b>${circ.toFixed(2)}</b> μ₀I</span><span>turns enclosed × I = <b>${enc}</b> I</span><span>inside: B ≈ <b>${(Bc * R).toFixed(2)}</b> μ₀I/R &nbsp; μ₀nI = <b>${(n * R).toFixed(2)}</b> μ₀I/R</span>`);
     } else ro(`<span>n = N/l = <b>${(n * R).toFixed(2)}</b> turns per R</span><span>B at the centre = <b>${(Bc / n).toFixed(3)}</b> μ₀nI</span>`);
   } };
 });
@@ -1803,17 +1823,17 @@ SIM('cyl', h => {
 /* equivalent surface current */
 SIM('eqcur', h => {
   const S = new Screen($(h, '.scr'));
-  legend($(h, '.scr'), [['arc', 'sand', 'atomic current loops (top view)'], ['thick', 'coral', 'equivalent current $I_{eq}$ around the rim'], ['line', 'teal', 'touching loops: opposite currents cancel']], 'br');
+  legend($(h, '.scr'), [['arc', 'sand', 'atomic current loops (top view, $\\vec{\\mu}$ out of the page)'], ['thick', 'coral', 'equivalent current $I_{eq}$ around the rim'], ['line', 'teal', 'touching loops: opposite currents cancel']], 'br');
   const st = controls($(h, '.ctl'), [{ k: 'c', label: 'Cancel the inside', min: 0, max: 1, step: 0.01, v: 0.3 }]);
   const ro = readout($(h, '.scr'));
   return { frame(t, dt) {
     const g = S.begin(), W = S.W, H = S.H, cx = W * 0.5, cy = H * 0.47, R = Math.min(W, H) * 0.36, c = st.c, rl = R / 6.4;
     g.fillStyle = SAND(.06); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
     for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const x = cx + i * rl * 1.0, y = cy + j * rl * 1.0, d = Math.hypot(x - cx, y - cy); if (d > R - rl * 0.5) continue; const edge = d > R - rl * 1.6, al = edge ? 0.85 : 0.85 * (1 - c);
-      g.globalAlpha = al; arcArrow(g, x, y, rl * 0.42, 0.3, 0.3 + 5.4, COL.sand, 1.4, 6); g.globalAlpha = 1; }
+      g.globalAlpha = al; arcArrow(g, x, y, rl * 0.42, 0.3 + 5.4, 0.3, COL.sand, 1.4, 6); g.globalAlpha = 1; }
     const x1 = cx - rl * 0.5, y1 = cy; poly(g, [[x1, y1 - rl * 0.45], [x1, y1 + rl * 0.45]], TEALA(.9 * (1 - c)), 3);
     g.globalAlpha = Math.min(1, 0.2 + c); g.strokeStyle = COL.coral; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
-    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4; arcArrow(g, cx, cy, R, a, a + 0.25, COL.coral, 4, 14); } g.globalAlpha = 1;
+    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4; arcArrow(g, cx, cy, R, a + 0.25, a, COL.coral, 4, 14); } g.globalAlpha = 1;
     text(g, 'I_eq', cx + R * 0.75 + 14, cy - R * 0.75 - 6, { size: 20, math: true, it: true, col: COL.coral, halo: true }); text(g, 'A', cx - 6, cy + R + 22, { size: 18, math: true, it: true, col: COL.mute });
     ro(`<span>I<sub>eq</sub> A = Nμ &nbsp;⇒&nbsp; I<sub>eq</sub> = Nμ / A</span><span>K = I<sub>eq</sub>/L = M &nbsp;⇒&nbsp; B<sub>M</sub> = μ₀M</span>`);
   } };

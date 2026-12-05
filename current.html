@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -656,7 +662,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -664,7 +680,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1358,7 +1376,7 @@ SIM('rhoT', h => {
     if (!S.dirty) return; S.dirty = false;
     const g = S.begin(), W = S.W, H = S.H, nw = W < 560, T = st.T;
     const bx = nw ? { x: W * 0.16, y: H * 0.14, w: W * 0.76, h: H * 0.56 } : { x: W * 0.1, y: H * 0.2, w: W * 0.55, h: H * 0.56 };
-    const pl = plot(g, bx, { xr: [-100, 400], yr: [0.4, 2.8], xt: [-100, 0, 100, 200, 300, 400], yt: [0.5, 1, 1.5, 2, 2.5], xl: 'T (°C)', yl: 'ρ/ρ₀  (ρ₀ at T₀ = 20 °C)',
+    const pl = plot(g, bx, { xr: [-100, 400], yr: [0.4, 3], xt: [-100, 0, 100, 200, 300, 400], yt: [0.5, 1, 1.5, 2, 2.5, 3], xl: 'T (°C)', yl: 'ρ/ρ₀  (ρ₀ at T₀ = 20 °C)',
       curves: M.map((m, i) => ({ f: x => 1 + m[2] * (x - 20), col: COL[m[3]] || COL.ink, w: i === st.m ? 3 : 1.3 })), pts: [{ x: T, y: 1 + M[st.m][2] * (T - 20), col: COL[M[st.m][3]], r: 7 }] });
     g.setLineDash([3, 4]); poly(g, [[pl.X(T), bx.y], [pl.X(T), bx.y + bx.h]], INK(.35), 1); poly(g, [[pl.X(20), bx.y], [pl.X(20), bx.y + bx.h]], INK(.2), 1); g.setLineDash([]);
     const m = M[st.m], rho = m[1] * (1 + m[2] * (T - 20));

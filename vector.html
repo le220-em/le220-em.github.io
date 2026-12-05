@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -348,7 +354,7 @@ body.stack .txt .eq.sm{font-size:19px}
     <div class="txt">
       <p>Evaluate <span class="m">\int_O^Pr^2\,d\vec{\ell}</span>, with <span class="m">r^2=x^2+y^2</span>, from the origin to <span class="m">P\left(1,1\right)</span> along (a) <span class="m">OP</span>, (b) <span class="m">OP_1P</span>, (c) <span class="m">OP_2P</span>.</p>
       <p><b>(a)</b> <span class="m">y=x</span>: <span class="m">\int_0^{1}2x^2\left(\hat{a}_x+\hat{a}_y\right)dx=\frac{2}{3}\left(\hat{a}_x+\hat{a}_y\right)</span></p>
-      <p><b>(b)</b> up <span class="m">x=0</span>, then across <span class="m">y=1</span>: <span class="m">\hat{a}_y\int_0^1y^2dy+\hat{a}_x\int_0^1\left(x^2+1\right)dx=\frac{4}{3}\hat{a}_x+\frac{1}{3}\hat{a}_y</span></p>
+      <p><b>(b)</b> up <span class="m">x=0</span>, then across <span class="m">y=1</span>: <span class="m">\hat{a}_y\int_0^1y^2dy+\hat{a}_x\int_0^1\left(x^2+1\right)dx</span> <span class="m">=\frac{4}{3}\hat{a}_x+\frac{1}{3}\hat{a}_y</span></p>
       <p><b>(c)</b> across <span class="m">y=0</span>, then up <span class="m">x=1</span>: <span class="m">\frac{1}{3}\hat{a}_x+\frac{4}{3}\hat{a}_y</span></p>
       <p>Three different answers: in general a line integral depends on the path, not just on its end points.</p>
     </div>
@@ -498,9 +504,10 @@ body.stack .txt .eq.sm{font-size:19px}
       <div class="eq sm">A_x=A_R\sin\theta\cos\phi+A_\theta\cos\theta\cos\phi-A_\phi\sin\phi</div>
       <div class="eq sm">A_y=A_R\sin\theta\sin\phi+A_\theta\cos\theta\sin\phi+A_\phi\cos\phi</div>
       <div class="eq sm">A_z=A_R\cos\theta-A_\theta\sin\theta</div>
-      <p>Replacing the angles by <span class="m">x,y,z</span>, for example</p>
+      <p>Replacing the angles by <span class="m">x,y,z</span>:</p>
       <div class="eq sm">A_x=\frac{A_Rx}{\sqrt{x^2+y^2+z^2}}+\frac{A_\theta xz}{\sqrt{\left(x^2+y^2\right)\left(x^2+y^2+z^2\right)}}-\frac{A_\phi y}{\sqrt{x^2+y^2}}</div>
-      <p class="small">and similarly for <span class="m">A_y</span> and <span class="m">A_z</span>.</p>
+      <div class="eq sm">A_y=\frac{A_Ry}{\sqrt{x^2+y^2+z^2}}+\frac{A_\theta yz}{\sqrt{\left(x^2+y^2\right)\left(x^2+y^2+z^2\right)}}+\frac{A_\phi x}{\sqrt{x^2+y^2}}</div>
+      <div class="eq sm">A_z=\frac{A_Rz}{\sqrt{x^2+y^2+z^2}}-\frac{A_\theta\sqrt{x^2+y^2}}{\sqrt{x^2+y^2+z^2}}</div>
     </div>
     <div class="sim" data-sim="compx" data-o='{"sys":"sph"}'><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -821,7 +828,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -829,7 +846,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1717,7 +1736,7 @@ SIM('dvol', (h, o) => {
       approx = r * dr * dph * dz; exact = ((r + dr) ** 2 - r * r) / 2 * dph * dz;
       dsTxt = `ds<sub>r</sub> = r dφ dz, ds<sub>φ</sub> = dr dz, ds<sub>z</sub> = r dr dφ`;
     } else {
-      const R = p, th = st.t * DEG, ph = 25 * DEG, dR = d * 0.5, dth = d * 0.45, dph = d * 0.6;
+      const R = p, th = st.t * DEG, ph = 25 * DEG, dR = d * 0.5, dth = Math.min(d * 0.45, Math.PI - th), dph = d * 0.6;
       M = (a, b, c) => sph3(R + a * dR, th + b * dth, ph + c * dph);
       for (let k = 0; k < 6; k++) { const q = k / 6 * Math.PI; C.line(g, circle3(R, 0, 60).map(pp => [pp[0] * Math.cos(q), pp[0] * Math.sin(q), pp[1]]), INK(.1), 1); }
       C.line(g, [[0, 0, 0], M(0, 0, 0)], INK(.35), 1, [4, 4]); C.line(g, [[0, 0, 0], M(0, 1, 0)], INK(.35), 1, [4, 4]); const zc = R * Math.cos(th); C.line(g, [[0, 0, zc], M(0, 0, 0)], INK(.3), 1, [4, 4]); C.line(g, [[0, 0, zc], M(0, 0, 1)], INK(.3), 1, [4, 4]);

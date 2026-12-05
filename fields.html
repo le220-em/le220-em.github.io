@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -264,7 +270,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <div class="split wide">
     <div class="txt">
       <p>An example of a source of particles and the flow associated with a source. Fluid is created at the centre and streams outward in every direction.</p>
-      <p class="note">The colour shows the divergence <span class="m">\nabla\cdot\vec{v}</span>; the ring probe reads it at any point.</p>
+      <p class="note">The colour shows the divergence <span class="m">\nabla\cdot\vec{v}</span>; the ring probe reads it at any point. It is positive only at the source itself: elsewhere the outflow just spreads out and <span class="m">\nabla\cdot\vec{v}=0</span>.</p>
     </div>
     <div class="sim" data-sim="flow" data-o='{"preset":"source","rep":"part","map":"div"}'><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -344,7 +350,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
     <div class="txt">
       <p>A flow field that is neither a source nor a sink may show another kind of behaviour: <b>circulation</b>.</p>
       <p>Examples of a circulating fluid, using particles and textures.</p>
-      <p class="note">The colour now shows the curl: coral counter-clockwise, teal clockwise.</p>
+      <p class="note">The colour now shows the curl: coral counter-clockwise, teal clockwise. The curl sits at the centre; around it the fluid circulates with <span class="m">\nabla\times\vec{v}=0</span>. Drag the probe onto the centre.</p>
     </div>
     <div class="sim" data-sim="flow" data-o='{"preset":"vortex","rep":"part","map":"curl"}'><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -587,7 +593,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -595,7 +611,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1020,8 +1038,10 @@ const $ = (h, s) => h.querySelector(s);
 
 
 const CORE = 0.32;
-const src = (x0, y0, s) => (x, y) => { const dx = x - x0, dy = y - y0, r2 = dx * dx + dy * dy + CORE * CORE; return [s * dx / r2, s * dy / r2]; };
-const vor = (x0, y0, s) => (x, y) => { const dx = x - x0, dy = y - y0, r2 = dx * dx + dy * dy + CORE * CORE; return [-s * dy / r2, s * dx / r2]; };
+/* 2D point source / vortex with a Gaussian core: v ∝ r̂ (1 − e^(−r²/c²))/r, so ∇·v (or ∇×v) = (2s/c²) e^(−r²/c²) is confined to the core and ≈ 0 elsewhere */
+const coreF = (r2) => r2 > 1e-12 ? (1 - Math.exp(-r2 / (CORE * CORE))) / r2 : 1 / (CORE * CORE);
+const src = (x0, y0, s) => (x, y) => { const dx = x - x0, dy = y - y0, k = s * coreF(dx * dx + dy * dy); return [k * dx, k * dy]; };
+const vor = (x0, y0, s) => (x, y) => { const dx = x - x0, dy = y - y0, k = s * coreF(dx * dx + dy * dy); return [-k * dy, k * dx]; };
 const uni = (vx, vy) => () => [vx, vy];
 const sumF = fs => (x, y) => { let a = 0, b = 0; for (const f of fs) { const v = f(x, y); a += v[0]; b += v[1]; } return [a, b]; };
 const divOf = F => (x, y) => { const e = 1e-3, a = F(x + e, y), b = F(x - e, y), c = F(x, y + e), d = F(x, y - e); return (a[0] - b[0] + c[1] - d[1]) / (2 * e); };
@@ -1340,8 +1360,9 @@ SIM('wave', h => {
     const g = S.begin(), L = 3.6, k = TAU / st.k, w = 2.2;
     C.line(g, [[-L, 0, 0], [L, 0, 0]], INK(.3), 1);
     const Ep = [], Bp = [];
-    for (let i = 0; i <= 120; i++) { const x = -L + 2 * L * i / 120, a = Math.cos(k * x - w * t); Ep.push([x, 0, a * 1.2]); Bp.push([x, a * 1.2, 0]); }
-    for (let i = 0; i <= 40; i++) { const x = -L + 2 * L * i / 40, a = Math.cos(k * x - w * t); C.line(g, [[x, 0, 0], [x, 0, a * 1.2]], CORA(.45), 1.2); C.line(g, [[x, 0, 0], [x, a * 1.2, 0]], TEALA(.45), 1.2); }
+    /* E along +z and B along -y when cos > 0, so E x B = z x (-y) = +x, the direction of travel */
+    for (let i = 0; i <= 120; i++) { const x = -L + 2 * L * i / 120, a = Math.cos(k * x - w * t); Ep.push([x, 0, a * 1.2]); Bp.push([x, -a * 1.2, 0]); }
+    for (let i = 0; i <= 40; i++) { const x = -L + 2 * L * i / 40, a = Math.cos(k * x - w * t); C.line(g, [[x, 0, 0], [x, 0, a * 1.2]], CORA(.45), 1.2); C.line(g, [[x, 0, 0], [x, -a * 1.2, 0]], TEALA(.45), 1.2); }
     C.line(g, Ep, COL.coral, 2); C.line(g, Bp, COL.teal, 2);
     C.arrow(g, [L, 0, 0], [L + 1.1, 0, 0], COL.sand, 3, 14);
     const pS = C.P(L + 1.25, 0, 0); text(g, 'E × B', pS[0] + 6, pS[1] - 14, { size: 20, math: true, it: true, col: COL.sand, halo: true });

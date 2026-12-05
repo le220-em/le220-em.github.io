@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -171,7 +177,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
         <li><b>Many modes.</b> Each pattern that fits the walls is a mode with its own <span class="m">f_c</span>; at high frequency several can travel together.</li>
         <li><b>Dispersive.</b> The speed of a mode depends on the frequency.</li>
         <li><b>No TEM wave.</b> Some field component always points along the guide.</li>
-        <li><b>Low loss, high power.</b> The wave travels in air, and a large metal surface carries the currents.</li>
+        <li><b>Low loss, high power.</b> The wave travels in air, and a large metal surface carries the currents. Guides are drawn from copper, aluminium or brass, often silver- or gold-plated inside.</li>
       </ul>
       <p class="note">Below cut-off the signal is not blocked at the entrance: it fades away exponentially along the pipe. Change the width and the length.</p>
     </div>
@@ -318,7 +324,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
       <div class="eq">f_{c10}=\frac{1}{2a\sqrt{\mu\varepsilon}}=\frac{c}{2a}\quad\text{(air)}</div>
       <p>Between <span class="m">f_{c10}</span> and the next cut-off only one mode travels, with one field pattern and one speed. Practical systems work there:</p>
       <div class="eq">\frac{c}{2a}\lt f\lt\min\left(\frac{c}{a},\frac{c}{2b}\right)</div>
-      <p>With <span class="m">b\leq a/2</span> the next mode is <span class="m">\text{TE}_{20}</span> and the window is a full octave. <span class="m">b</span> is not made much smaller, because power capacity and wall loss get worse.</p>
+      <p>With <span class="m">b\leq a/2</span> the next mode is <span class="m">\text{TE}_{20}</span> and the window is a full octave; in wavelengths, <span class="m">\lambda/2\lt a\lt\lambda</span>. <span class="m">b</span> is not made much smaller, because power capacity and wall loss get worse.</p>
     </div>
     <div class="sim" data-sim="modechart"><div class="scr free"></div><div class="ctl"></div></div>
   </div>
@@ -443,13 +449,14 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <div class="split">
     <div class="txt">
       <ul>
-        <li><span class="m">\text{TE}_{11}</span> (<span class="m">p^{'}_{11}=1.841</span>) is dominant. Its pattern is the <span class="m">\text{TE}_{10}</span> pattern bent round, and its polarisation is free to rotate.</li>
-        <li><span class="m">\text{TM}_{01}</span> (<span class="m">p_{01}=2.405</span>) is the same at every angle, which suits rotary joints in radar.</li>
-        <li><span class="m">\text{TE}_{01}</span> (<span class="m">p^{'}_{01}=3.832</span>) has wall currents that weaken as frequency rises, so its loss falls at high frequency.</li>
+        <li><span class="m">\text{TE}_{11}</span> (<span class="m">p^{'}_{11}=1.841</span>, <span class="m">\lambda_c=3.41a</span>) is dominant: the <span class="m">\text{TE}_{10}</span> pattern bent round. Wall flaws can turn its polarisation; a rectangular guide holds it fixed.</li>
+        <li><span class="m">\text{TM}_{01}</span> (<span class="m">p_{01}=2.405</span>, <span class="m">\lambda_c=2.61a</span>) is the same at every angle: rotary joints in radar.</li>
+        <li><span class="m">\text{TE}_{01}</span> (<span class="m">p^{'}_{01}=3.832</span>): its wall currents weaken as <span class="m">f</span> rises, so its loss falls; suited to long runs above 10 GHz.</li>
+        <li>Against a rectangular guide of equal cut-off: more power, less loss, but bulkier.</li>
       </ul>
       <p>Example: <span class="m">a=1.0</span> cm, air.</p>
-      <div class="eq">f_c\left(\text{TE}_{11}\right)=\frac{1.841c}{2\pi a}=8.79\,\text{GHz},\qquad f_c\left(\text{TM}_{01}\right)=11.5\,\text{GHz}</div>
-      <p>Single-mode band: 8.79 to 11.5 GHz.</p>
+      <div class="eq">f_c\left(\text{TE}_{11}\right)=\frac{1.841c}{2\pi a}=8.79\,\text{GHz}</div>
+      <p><span class="m">\text{TM}_{01}</span> cuts off at <span class="m">2.405c/2\pi a=11.5</span> GHz, so the single-mode band is 8.79 to 11.5 GHz.</p>
     </div>
     <div class="sim" data-sim="circ"><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -461,7 +468,8 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
     <div class="txt">
       <p>The metal sheet in the door is full of small holes. Each hole is a very short circular waveguide.</p>
       <p>For a hole of diameter <span class="m">d=2</span> mm the <span class="m">\text{TE}_{11}</span> cut-off is <span class="m">f_c=1.841c/\left(\pi d\right)\approx88</span> GHz, far above the oven’s 2.45 GHz. The microwaves meet an evanescent field:</p>
-      <div class="eq">\alpha\approx k_c=\frac{2\left(1.841\right)}{d}=1.84\,\text{mm}^{-1}\;\Rightarrow\;8.686\left(1.84\right)\left(1\,\text{mm}\right)\approx16\,\text{dB}</div>
+      <div class="eq">\alpha\approx k_c=\frac{2\left(1.841\right)}{d}=1.84\,\text{mm}^{-1}</div>
+      <p>so a sheet 1 mm thick cuts the field by <span class="m">8.686\times1.84\approx16</span> dB.</p>
       <p>Light, near <span class="m">5\times10^{14}</span> Hz, is far above the cut-off, so it passes and you can watch the food.</p>
       <p class="note">This is a one-hole estimate. The fringing fields at each mouth and the many holes change the exact number, not the conclusion.</p>
     </div>
@@ -486,7 +494,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
   <div class="split">
     <div class="txt">
       <ul>
-        <li>A two-conductor line (coax, microstrip) carries TEM from DC upward. To stay single-mode it must be small compared with the wavelength, so at high frequency it becomes tiny and lossy.</li>
+        <li>A two-conductor line (coax, microstrip) carries TEM from DC upward. To stay single-mode it must be small compared with the wavelength, so at high frequency it becomes tiny and lossy: the thin conductors and the solid dielectric that holds the inner conductor both absorb more and more power.</li>
         <li>A hollow guide must be at least half a wavelength wide to pass anything, so at low frequency it is huge: at 300 MHz, <span class="m">a>0.5</span> m.</li>
         <li>Above a few GHz the guide is a handy size, carries more power and loses less. Microwave links, radar and high-power systems use guides; lower frequencies use cables.</li>
       </ul>
@@ -630,7 +638,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -638,7 +656,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1134,6 +1154,7 @@ const PCACHE = new Map();
 function cached(key, mk) { if (!PCACHE.has(key)) { if (PCACHE.size > 90) PCACHE.clear(); PCACHE.set(key, mk()); } return PCACHE.get(key); }
 /* draw a cross-section: shading of the longitudinal field, the field whose lines are its contours, arrows of the other field */
 function drawSection(g, box, P, o = {}) {
+  if (!(box.w > 4 && box.h > 4)) return;
   const T = { X: x => box.x + (x - P.x0) / P.W * box.w, Y: y => box.y + box.h - (y - P.y0) / P.H * box.h }, sx = box.w / P.W, sy = box.h / P.H;
   if (o.heat !== false) {
     const nx = P.nx, ny = P.ny, off = drawSection.cv || (drawSection.cv = document.createElement('canvas'));
@@ -1334,7 +1355,7 @@ SIM('highpass', h => {
   const host = $(h, '.scr'), S = new Screen(host), ro = readout(host);
   const LG = legend(host, [['line', 'coral', 'transmission through the pipe'], ['dash', 'mute', 'cut-off $f_c=c/2a$'], ['dot', 'sand', 'test frequency']], 'br');
   const st = controls($(h, '.ctl'), [
-    { k: 'a', label: 'width $a$', min: 10, max: 50, step: 0.1, v: 22.86, fmt: v => v.toFixed(1) + ' mm' },
+    { k: 'a', label: 'width $a$', min: 10, max: 50, step: 0.01, v: 22.86, fmt: v => v.toFixed(1) + ' mm' },
     { k: 'L', label: 'length $\\ell$', min: 1, max: 20, step: 0.5, v: 5, fmt: v => v.toFixed(1) + ' cm' },
     { k: 'f', label: 'test $f$', min: 0.5, max: 20, step: 0.05, v: 3, fmt: v => v.toFixed(2) + ' GHz' }], redraw(S));
   return still(S, () => {

@@ -39,6 +39,10 @@ math{font-family:"STIX Two Math",math}
 .note{font-size:19px;color:var(--mute);font-style:italic}
 .eq{font-size:29px;padding:12px 22px;border:1px solid var(--line);border-radius:4px;width:fit-content;max-width:100%;overflow:hidden;color:var(--ink)}
 .eq.c{align-self:center}
+/* text columns keep every block at its natural height; fitCols() scales the column's type down (--fs) when it is too tall */
+body:not(.stack) .txt>.eq,body:not(.stack) .txt>p,body:not(.stack) .txt>ul,body:not(.stack) .txt>ol{flex-shrink:0}
+body:not(.stack) .txt{font-size:calc(26px*var(--fs,1))}
+body:not(.stack) .txt .eq{font-size:calc(29px*var(--fs,1))}
 .eq math{display:block}
 .k{color:var(--coral)}.t{color:var(--teal)}.s{color:var(--sand)}
 .sim{position:relative;display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge);border-radius:6px;background:var(--scr);overflow:hidden}
@@ -139,6 +143,8 @@ body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
 /* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
 body.stack .cover .sim{height:100%}
+/* wide tables on phones: smaller type, and scroll sideways inside their own box rather than spill past the screen */
+body.stack table{display:block;max-width:100%;overflow-x:auto;font-size:15px}
 /* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
 body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
@@ -247,7 +253,9 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
     <div class="txt">
       <div class="eq">\Delta\Omega=\frac{\Delta A_1}{r_1^2}=\frac{\Delta\vec{A}_2\cdot\hat{r}}{r_2^2}=\frac{\Delta A_2\cos\theta}{r_2^2}=\frac{\Delta A_{2n}}{r_2^2}</div>
       <div class="eq">E_i=\frac{1}{4\pi\varepsilon_0}\frac{Q}{r_i^2}\;\Rightarrow\;\frac{E_2}{E_1}=\frac{r_1^2}{r_2^2}</div>
-      <div class="eq">\Delta\Phi_2=E_2\Delta A_2\cos\theta=E_1\left(\frac{r_1^2}{r_2^2}\right)\left(\frac{r_2^2}{r_1^2}\right)\Delta A_1=E_1\Delta A_1=\Delta\Phi_1</div>
+      <div class="eq">\Delta\Phi_1=\vec{E}_1\cdot\Delta\vec{A}_1=E_1\Delta A_1</div>
+      <div class="eq">\Delta\Phi_2=\vec{E}_2\cdot\Delta\vec{A}_2=E_2\Delta A_2\cos\theta</div>
+      <div class="eq">=E_1\left(\frac{r_1^2}{r_2^2}\right)\left(\frac{r_2^2}{r_1^2}\right)\Delta A_1=E_1\Delta A_1=\Delta\Phi_1</div>
       <p>The flux through any area element subtending the same solid angle is constant, independent of the shape or orientation of the surface.</p>
     </div>
     <div class="sim" data-sim="solid"><div class="scr"></div><div class="ctl"></div></div>
@@ -291,7 +299,7 @@ body.stack .eq{overflow-x:auto;overflow-y:hidden}
       <p>Use a Gaussian “pillbox” of cap area <span class="m">A</span> straddling the plane. Only the two caps carry flux:</p>
       <div class="eq">\Phi_E=E_1A+E_2A=\frac{\sigma A}{\varepsilon_0}</div>
       <div class="eq">E=\frac{\sigma}{2\varepsilon_0}</div>
-      <p>The field is the same at every distance and points away from the plane on both sides.</p>
+      <p>The field is the same at every distance and, for <span class="m">\sigma\gt0</span>, points away from the plane on both sides (toward it for <span class="m">\sigma\lt0</span>).</p>
     </div>
     <div class="sim" data-sim="plane"><div class="scr"></div><div class="ctl"></div></div>
   </div>
@@ -524,7 +532,17 @@ function renderMath(root) {
   for (const el of root.querySelectorAll('.m')) el.innerHTML = tex2mml(el.textContent.trim(), false);
 }
 /* shrink display equations that are wider than their column */
+/* shrink the type of a text column that is taller than its slide area (desktop layout only) */
+function fitCols() {
+  for (const t of document.querySelectorAll('.txt')) {
+    t.style.removeProperty('--fs');
+    if (Deck.stack) continue;
+    let f = 1;
+    for (let k = 0; k < 14 && t.scrollHeight > t.clientHeight + 1 && f > 0.62; k++) { f *= 0.95; t.style.setProperty('--fs', f.toFixed(3)); }
+  }
+}
 function fitEqs() {
+  fitCols();
   for (const el of document.querySelectorAll('.eq')) {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
@@ -532,7 +550,9 @@ function fitEqs() {
     /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
     const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
-    for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+    /* phones may go a little smaller so long equations fit without sideways scrolling */
+    const floor = Deck.stack ? 10.5 : 14;
+    for (let k = 0; k < 18 && over() && fs > floor; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
 }
 
@@ -1197,13 +1217,13 @@ SIM('plane', h => {
     const pl = [[-2.2, -2.2, 0], [2.2, -2.2, 0], [2.2, 2.2, 0], [-2.2, 2.2, 0]].map(p => C.P(...p));
     g.fillStyle = s >= 0 ? CORA(.18) : TEALA(.18); g.beginPath(); g.moveTo(pl[0][0], pl[0][1]); for (const p of pl) g.lineTo(p[0], p[1]); g.fill();
     for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const p = C.P(i * 0.5, j * 0.5, 0); text(g, s >= 0 ? '+' : '−', p[0], p[1], { size: 13, col: s >= 0 ? COL.coral : COL.teal, align: 'center' }); }
-    for (let i = -3; i <= 3; i += 1.5) for (let j = -3; j <= 3; j += 1.5) { if (Math.abs(i) < 1 && Math.abs(j) < 1) continue; const x = i * 0.5, y = j * 0.5, L = 0.55 * Math.abs(s) + 0.15; for (const sg of [1, -1]) C.arrow(g, [x, y, sg * 0.1], [x, y, sg * (0.1 + L) * Math.sign(s || 1)], INK(.55), 1.3, 7); }
+    for (let i = -3; i <= 3; i += 1.5) for (let j = -3; j <= 3; j += 1.5) { if (Math.abs(i) < 1 && Math.abs(j) < 1) continue; const x = i * 0.5, y = j * 0.5, L = 0.55 * Math.abs(s) + 0.15; for (const sg of [1, -1]) { const zn = sg * 0.1, zf = sg * (0.1 + L); if (s >= 0) C.arrow(g, [x, y, zn], [x, y, zf], INK(.55), 1.3, 7); else C.arrow(g, [x, y, zf], [x, y, zn], INK(.55), 1.3, 7); } }
     const r = 0.45; for (const z of [-hz / 2, hz / 2]) C.line(g, circle3(r, z, 50), COL.teal, 1.8);
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; C.line(g, [[r * Math.cos(a), r * Math.sin(a), -hz / 2], [r * Math.cos(a), r * Math.sin(a), hz / 2]], TEALA(.4), 1); }
     const L = 0.6 * Math.sign(s || 1) * (0.4 + 0.5 * Math.abs(s)); C.arrow(g, [0, 0, hz / 2], [0, 0, hz / 2 + L], COL.ink, 2.6, 11); C.arrow(g, [0, 0, -hz / 2], [0, 0, -hz / 2 - L], COL.ink, 2.6, 11);
     const nw = S.W < 560; C.ox = nw ? 0.5 : 0.4; C.oy = nw ? 0.36 : 0.53; C.zoom = nw ? 0.12 : 0.17;
     const bx = nw ? { x: S.W * 0.16, y: S.H * 0.68, w: S.W * 0.78, h: S.H * 0.22 } : { x: S.W * 0.7, y: S.H * 0.45, w: S.W * 0.25, h: S.H * 0.33 };
-    plot(g, bx, { xr: [-2, 2], yr: [-1.2, 1.2], xt: [-2, 0, 2], yt: [[-1, '−σ/2ε₀'], [0, '0'], [1, 'σ/2ε₀']], zero: true, xzero: true, xl: 'z', xlm: true, xli: true, yl: 'E_z', ylm: true, curves: [{ f: z => Math.sign(z) * Math.sign(s || 1) * Math.min(1, Math.abs(s)), col: COL.sand, n: 401 }] });
+    plot(g, bx, { xr: [-2, 2], yr: [-1.2, 1.2], xt: [-2, 0, 2], yt: Math.abs(s) > 0.15 ? [[-Math.abs(s) / 2, '−|σ|/2ε₀'], [0, '0'], [Math.abs(s) / 2, '|σ|/2ε₀']] : [[0, '0']], zero: true, xzero: true, xl: 'z', xlm: true, xli: true, yl: 'E_z', ylm: true, curves: [{ f: z => Math.sign(z) * s / 2, col: COL.sand, n: 401 }] });
     ro(`<span>caps: E·A + E·A = σA/ε₀</span><span>E = |σ|/2ε₀ = <b>${(Math.abs(s) / 2).toFixed(3)}</b> /ε₀</span><span>independent of height: <b>${hz.toFixed(2)}</b></span>`);
   } };
 });
