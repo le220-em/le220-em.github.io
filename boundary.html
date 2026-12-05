@@ -137,6 +137,10 @@ body.stack .cover .meta{display:none}
 body.stack #bar button{width:44px;height:44px;background:var(--bg)}
 body.stack .slide{transition:none}
 body.stack .cover .ttl{background:color-mix(in srgb,var(--bg) 80%,transparent);padding:14px 16px;border-radius:6px;left:12px;right:12px;top:12px}
+/* the cover figure fills the whole cover (the generic .sim height above left a blank band) */
+body.stack .cover .sim{height:100%}
+/* a display equation that still does not fit after shrinking scrolls sideways instead of being cut */
+body.stack .eq{overflow-x:auto;overflow-y:hidden}
 </style></head>
 <body><div id="stage">
 <style>body.stack .eq{overflow-x:auto;scrollbar-width:thin}</style>
@@ -375,7 +379,7 @@ const SUPS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '�
 const sup = n => String(n).split('').map(c => SUPS[c] || c).join('');
 
 /* ---------- TeX subset -> MathML ---------- */
-const SYM = { cdot: '·', times: '×', approx: '≈', pm: '±', mp: '∓', to: '→', infty: '∞', partial: '∂', nabla: '∇', neq: '≠', leq: '≤', geq: '≥', gg: '≫', ll: '≪', Rightarrow: '⇒', rightarrow: '→', propto: '∝', int: '∫', oint: '∮', oiint: '∯', sum: '∑', ell: 'ℓ', lt: '<', gt: '>', equiv: '≡', sim: '∼', cdots: '⋯', dots: '…', perp: '⊥', parallel: '∥', circ: '∘', Delta: 'Δ', Omega: 'Ω', Phi: 'Φ', Sigma: 'Σ' };
+const SYM = { cdot: '·', times: '×', approx: '≈', pm: '±', mp: '∓', to: '→', infty: '∞', partial: '∂', nabla: '∇', neq: '≠', leq: '≤', geq: '≥', gg: '≫', ll: '≪', Rightarrow: '⇒', rightarrow: '→', propto: '∝', int: '∫', oint: '∮', oiint: '∯', iint: '∬', iiint: '∭', langle: '⟨', rangle: '⟩', sum: '∑', ell: 'ℓ', lt: '<', gt: '>', equiv: '≡', sim: '∼', cdots: '⋯', dots: '…', perp: '⊥', parallel: '∥', circ: '∘', Delta: 'Δ', Omega: 'Ω', Phi: 'Φ', Sigma: 'Σ' };
 const IDENT = new Set(['∂', '∞', 'ℓ', 'Δ', 'Ω', 'Φ', 'Σ', '∇']);
 const GREEK = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Psi: 'Ψ' };
 const FN = new Set(['sin', 'cos', 'tan', 'sinh', 'cosh', 'ln', 'log', 'exp', 'lim', 'max', 'min', 'det']);
@@ -405,9 +409,10 @@ function tex2mml(s, display) {
       if (n === 'text') return { m: '<mtext>' + escx(raw()) + '</mtext>' };
       if (n === 'rm') { const r = raw(); return { m: r.length === 1 ? '<mi mathvariant="normal">' + escx(r) + '</mi>' : '<mi>' + escx(r) + '</mi>' }; }
       if (n === 'left') { const d = delim(); const g = group(); i += 6; const e = delim(); return { m: '<mrow>' + fence(d) + g.join('') + fence(e) + '</mrow>' }; }
-      if (n === 'int' || n === 'oint' || n === 'oiint') return { m: '<mo largeop="true">' + SYM[n] + '</mo>', big: 2 };
+      if (n === 'langle' || n === 'rangle') return { m: '<mo stretchy="false">' + SYM[n] + '</mo>' };
+      if (n === 'int' || n === 'oint' || n === 'oiint' || n === 'iint' || n === 'iiint') return { m: '<mo largeop="true">' + SYM[n] + '</mo>', big: 2 };
       if (n === 'sum') return { m: '<mo largeop="true" movablelimits="false">∑</mo>', big: 1 };
-      if (FN.has(n)) return { m: '<mi>' + n + '</mi>' + (n === 'lim' ? '' : '<mo>&#x2061;</mo>'), big: n === 'lim' ? 1 : 0 };
+      if (FN.has(n)) return { m: '<mi>' + n + '</mi>', fa: n !== 'lim', big: n === 'lim' ? 1 : 0 };
       if (GREEK[n]) return { m: /[A-Z]/.test(n[0]) ? '<mi mathvariant="normal">' + GREEK[n] + '</mi>' : '<mi>' + GREEK[n] + '</mi>' };
       if (n === '{' || n === '}') return { m: '<mo>' + n + '</mo>' };
       if (n === '|') return { m: '<mo stretchy="false">‖</mo>' };
@@ -426,9 +431,11 @@ function tex2mml(s, display) {
   function scripted() {
     const b = atom(); let sub = null, sp = null;
     for (;;) { ws(); if (s[i] === '_') { i++; sub = arg(); } else if (s[i] === '^') { i++; sp = arg(); } else break; }
-    if (sub === null && sp === null) return b.m;
+    /* function names (\sin, \cos^2 …): scripts attach to the name, the invisible function-application follows */
+    const fa = b.fa ? '<mo>&#x2061;</mo>' : '';
+    if (sub === null && sp === null) return b.m + fa;
     if (b.big === 1) return sub !== null && sp !== null ? '<munderover>' + b.m + sub + sp + '</munderover>' : sub !== null ? '<munder>' + b.m + sub + '</munder>' : '<mover>' + b.m + sp + '</mover>';
-    return sub !== null && sp !== null ? '<msubsup>' + b.m + sub + sp + '</msubsup>' : sub !== null ? '<msub>' + b.m + sub + '</msub>' : '<msup>' + b.m + sp + '</msup>';
+    return (sub !== null && sp !== null ? '<msubsup>' + b.m + sub + sp + '</msubsup>' : sub !== null ? '<msub>' + b.m + sub + '</msub>' : '<msup>' + b.m + sp + '</msup>') + fa;
   }
   const body = row(group());
   return '<math' + (display ? ' display="block"' : '') + '>' + body + '</math>';
@@ -445,7 +452,8 @@ function fitEqs() {
     el.style.fontSize = '';
     const box = el.parentElement.clientWidth; if (!box) continue;
     const m = el.querySelector('math'), inner = m && m.firstElementChild; if (!inner) continue;
-    const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return inner.getBoundingClientRect().width / sc > box - 46; };
+    /* the MathML row can be clipped to the box, so also compare the box's scroll width with its own width */
+    const over = () => { const sc = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1; return el.scrollWidth > el.clientWidth + 1 || inner.getBoundingClientRect().width / sc > box - 46; };
     let fs = parseFloat(getComputedStyle(el).fontSize);
     for (let k = 0; k < 14 && over() && fs > 14; k++) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   }
@@ -488,7 +496,8 @@ function deckInit() {
   if (Deck.stack && n0 > 1) setTimeout(() => Deck.slides[n0 - 1].scrollIntoView(), 50);
   let last = performance.now();
   const loop = t => {
-    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    /* the first rAF timestamp can precede performance.now(): never hand sims a negative dt */
+    const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
     const act = Deck.stack ? [...Deck.visible] : [Deck.slides[Deck.i]];
     for (const sl of act) for (const inst of (Deck.sims.get(sl) || [])) { try { inst.frame && inst.frame(t / 1000, dt); } catch (err) { console.error(err); } }
     requestAnimationFrame(loop);
