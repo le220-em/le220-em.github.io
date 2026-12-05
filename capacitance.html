@@ -568,7 +568,14 @@ function tex2mml(s, display) {
   function group() { const out = []; for (;;) { ws(); if (i >= s.length || s[i] === '}' || s.startsWith('\\right', i)) break; out.push(scripted()); } return out; }
   function arg() { ws(); if (s[i] === '{') { i++; const g = group(); i++; return row(g); } return atom().m; }
   const fence = d => d === '.' ? '' : '<mo fence="true" stretchy="true">' + escx(d === '\\|' ? '‖' : d) + '</mo>';
-  const delim = () => { ws(); if (s[i] === '\\') { const d = s.slice(i, i + 2); i += 2; return d === '\\{' ? '{' : d === '\\}' ? '}' : d; } return s[i++]; };
+  const delim = () => {
+    ws();
+    if (s[i] === '\\') {
+      const w = /^\\(langle|rangle)/.exec(s.slice(i)); if (w) { i += w[0].length; return w[1] === 'langle' ? '⟨' : '⟩'; }
+      const d = s.slice(i, i + 2); i += 2; return d === '\\{' ? '{' : d === '\\}' ? '}' : d;
+    }
+    return s[i++];
+  };
   function atom() {
     ws(); const c = s[i];
     if (c === '{') { i++; const g = group(); i++; return { m: row(g) }; }
