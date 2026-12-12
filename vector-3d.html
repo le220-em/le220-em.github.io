@@ -265,7 +265,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), new THREE.Sha
   fragmentShader: `varying vec3 d; void main(){ float h=d.y*.5+.5; vec3 col=mix(vec3(.010,.012,.026),vec3(.030,.020,.072),smoothstep(.15,.95,h)); col+=vec3(.0,.040,.060)*pow(max(0.,1.-abs(d.y+.08)*2.4),3.); col+=vec3(.05,.01,.06)*pow(max(0.,dot(d,normalize(vec3(.7,.35,-.6)))),6.); gl_FragColor=vec4(col,1.); }`
 }));
 scene.add(sky);
-const SPACING = 34, COUNT = 12;
+const SPACING = 34, COUNT = 14;
 const center = i => V(i * SPACING, Math.sin(i * 1.3) * 5, Math.cos(i * .9) * 9);
 {
   const n = 3200, p = new Float32Array(n * 3), col = new Float32Array(n * 3), a = new THREE.Color(C.cy), b = new THREE.Color(C.vi), w = new THREE.Color(0xffffff);
@@ -380,6 +380,41 @@ function Trails(n, k, colFn) {
   };
   return obj;
 }
+/* n directions spread evenly over a sphere */
+function fib(n) { const o = []; for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5)); o.push(V(r * Math.cos(a), r * Math.sin(a), z)); } return o; }
+/* many arrows in two draw calls: put(i, start, unitDirection, length, colour), then commit() */
+function ArrowField(n, r = .014) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff }), shaft = new THREE.InstancedMesh(cylGeo, mat, n), head = new THREE.InstancedMesh(coneGeo, mat, n);
+  shaft.frustumCulled = head.frustumCulled = false; const g = new THREE.Group(); g.add(shaft, head);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(), sc = V();
+  g.put = (i, a, dir, L, col) => {
+    q.setFromUnitVectors(UP, dir); const hl = Math.min(r * 7.5, L * .5);
+    m.compose(a, q, sc.set(r, Math.max(L - hl, 1e-4), r)); shaft.setMatrixAt(i, m);
+    p.copy(a).addScaledVector(dir, L - hl); m.compose(p, q, sc.set(r * 2.9, hl, r * 2.9)); head.setMatrixAt(i, m);
+    shaft.setColorAt(i, col); head.setColorAt(i, col);
+  };
+  g.commit = () => { shaft.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true; if (shaft.instanceColor) shaft.instanceColor.needsUpdate = true; if (head.instanceColor) head.instanceColor.needsUpdate = true; };
+  return g;
+}
+/* particles carried along a field (midpoint steps). fld(p, out) is the velocity; spawn(p, i) places a new particle; o.dead(p) retires one.
+   o.unit: move at a fixed speed along the field's direction; otherwise at the field's own speed times o.speed, capped at o.cap */
+function Flow(n, k, colFn, fld, spawn, o = {}) {
+  const P = new Float32Array(n * 3), Hh = new Float32Array(n * k * 3), life = new Float32Array(n), tmp = V(), f = V(), mid = V();
+  const tr = Trails(n, k, colFn); tr.maxSeg = o.maxSeg || .8; const sp = o.speed || 1, L = o.life || 8, cap = o.cap || 2;
+  const vel = (p, out) => { fld(p, out); const m = out.length(); if (o.unit) out.multiplyScalar(m > 1e-9 ? sp / m : 0); else { out.multiplyScalar(sp); if (m * sp > cap) out.multiplyScalar(cap / (m * sp)); } return out; };
+  const put = (i, warm) => { spawn(tmp, i); P[i * 3] = tmp.x; P[i * 3 + 1] = tmp.y; P[i * 3 + 2] = tmp.z; life[i] = warm ? Math.random() * L : 0; for (let s = 0; s < k; s++) { const b = (i * k + s) * 3; Hh[b] = tmp.x; Hh[b + 1] = tmp.y; Hh[b + 2] = tmp.z; } };
+  const step = dt => {
+    for (let i = 0; i < n; i++) {
+      tmp.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); vel(tmp, f); mid.copy(tmp).addScaledVector(f, dt / 2); vel(mid, f); tmp.addScaledVector(f, dt); life[i] += dt;
+      if (life[i] > L || (o.dead && o.dead(tmp, i))) { put(i, false); continue; }
+      P[i * 3] = tmp.x; P[i * 3 + 1] = tmp.y; P[i * 3 + 2] = tmp.z; const b = i * k * 3; Hh.copyWithin(b + 3, b, b + (k - 1) * 3); Hh[b] = tmp.x; Hh[b + 1] = tmp.y; Hh[b + 2] = tmp.z;
+    }
+  };
+  let acc = 0;
+  tr.advance = dt => { acc += dt; let g = 0; while (acc > .03 && g++ < 4) { step(.03); acc -= .03; } if (acc > .03) acc = 0; tr.fill((i, s, out, o2) => { const b = (i * k + s) * 3; out[o2] = Hh[b]; out[o2 + 1] = Hh[b + 1]; out[o2 + 2] = Hh[b + 2]; }); };
+  tr.reset = () => { for (let i = 0; i < n; i++) put(i, true); for (let w = 0; w < (o.warm ?? 150); w++) step(.03); };
+  tr.reset(); return tr;
+}
 function Platform(R = 4.2) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { R: { value: R } },
@@ -415,7 +450,7 @@ function makeStation(def, i) {
     handle: (v, o = {}) => {
       const g = new THREE.Group(), b = Ball(o.color || C.wh, .062, 1.7);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: glow(o.color || C.wh, 1.1), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
-      g.add(b, sp); phys.add(g); s.handles.push({ v, g, sp, max: o.max || 2.3, min: o.min ?? .35, plane: o.plane, lim: o.lim || 2.2 }); return v;
+      g.add(b, sp); phys.add(g); s.handles.push({ v, g, sp, o, max: o.max || 2.3, min: o.min ?? .35, plane: o.plane, lim: o.lim || 2.2 }); return v;
     },
     eq: tex => { const d = document.createElement('div'); d.className = 'eq'; eqs.append(d); const r = { set(t) { d.innerHTML = tex2mml(t, true); d.style.fontSize = ''; fitEq(d); } }; d.innerHTML = tex2mml(tex, true); return r; },
     group: () => { const d = document.createElement('div'); d.className = 'grp'; dock.append(d); return d; },
@@ -431,7 +466,7 @@ function makeStation(def, i) {
     seg: (names, cb, host) => {
       const e = document.createElement('div'); e.className = 'seg'; const r = { i: 0, el: e };
       names.forEach((n, k) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = rich(n); if (!k) b.classList.add('on'); b.onclick = () => { r.i = k;[...e.children].forEach((x, j) => x.classList.toggle('on', j === k)); cb && cb(k); wake(); }; e.append(b); });
-      (host || dock).append(e); return r;
+      (host || dock).append(e); r.set = k => e.children[k].click(); return r;
     },
     button: (text, fn, host, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.innerHTML = text; b.onclick = () => { fn(b); wake(); }; (host || dock).append(b); return b; },
     note: text => { const d = document.createElement('div'); d.className = 'note'; d.innerHTML = rich(text); dock.append(d); return d; },
@@ -837,6 +872,7 @@ const DEFS = [
   build(c) { const f = torusFlow(c, C.am, C.vi, 800, 14); const row = c.row(); c.button('↺ Start again', () => go(0), row); const a = document.createElement('a'); a.className = 'btn'; a.href = 'index.html'; a.textContent = 'Course home'; a.style.textDecoration = 'none'; row.append(a); return t => f(t * .8); } }
 ];
 
+
 /* ================= layout, camera and travel ================= */
 let W = 1, H = 1; const view = { w: 1, h: 1 };
 const rig = { az: 30, el: 24, r: 14, c: V(), zoom: 1, sway: 0 };
@@ -874,7 +910,7 @@ function go(i, instant) {
 }
 
 /* pointer: orbit, drag handles, pinch */
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pts = new Map(), plane = new THREE.Plane(), hit = V(), tmpW = V();
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pts = new Map(), plane = new THREE.Plane(), ball = new THREE.Sphere(), hit = V(), tmpW = V();
 let drag = null, pinch0 = 0;
 const coarse = matchMedia('(pointer:coarse)').matches;
 function setRay(e) { ndc.set(e.clientX / W * 2 - 1, -(e.clientY / H * 2 - 1)); ray.setFromCamera(ndc, camera); }
@@ -885,6 +921,7 @@ function pick(e) {
 }
 function moveHandle(h, e) {
   const s = S[cur]; setRay(e); s.phys.localToWorld(tmpW.copy(h.v));
+  if (h.o.sphere) { ball.center.copy(s.group.position); ball.radius = h.o.sphere; if (!ray.ray.intersectSphere(ball, hit)) return; s.phys.worldToLocal(hit); h.v.copy(hit); return; }
   if (h.plane === 'xy') plane.setFromNormalAndCoplanarPoint(UP, tmpW); else plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(hit).clone(), tmpW);
   if (!ray.ray.intersectPlane(plane, hit)) return; s.phys.worldToLocal(hit);
   if (h.plane === 'xy') { const r = Math.hypot(hit.x, hit.y), k = r > h.lim ? h.lim / r : 1; h.v.x = hit.x * k; h.v.y = hit.y * k; }
@@ -929,7 +966,9 @@ new ResizeObserver(() => queueLayout()).observe(panel);
 addEventListener('resize', resize);
 const start = clamp(parseInt(location.hash.slice(1)) || 0, 0, S.length - 1);
 cur = start; rig.c.copy(S[start].group.position); rig.az = S[start].view.az; rig.el = S[start].view.el;
+const sub = location.hash.split('.')[1];
 resize(); showPanel(S[start]); rig.r = fitR(S[start]) * 1.6;
+if (sub) S[start].el.querySelector('.seg')?.children[+sub]?.click();   /* e.g. #9.1 opens scene 9 with its second view */
 
 /* ================= the frame loop ================= */
 const proj = V(), camPos = V(); let last = performance.now(), time = 0, frames = 0, slow = 0;
