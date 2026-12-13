@@ -624,7 +624,7 @@ const DEFS = [
     const solve = sg => { let lo = sg > 0 ? 0 : -1.0, hi = sg > 0 ? 1.2 : 0; if (!Qs.value) return 0; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if ((torque(lo, sg) > 0) === (torque(m, sg) > 0)) lo = m; else hi = m; } return (lo + hi) / 2; };
     th = solve(1);   /* start at rest in the equilibrium position */
     c.label(T`\theta`, () => thM, 'sm'); c.label(T`\vec{F}_e`, () => tF, 'pk'); c.label(T`m\vec{g}`, () => ball.clone().add(V(.18, 0, -.62)), 'sm'); c.label(T`\text{dome}`, () => DC.clone().add(V(0, 0, RD + .22)), 'am sm');
-    const r1 = c.readout(T`force on the ball $F_e/mg$`), r2 = c.readout(T`string angle $\theta$`), r3 = c.readout('the pair'), r4 = c.readout('lines from the dome');
+    const r1 = c.readout(T`force on the ball $F_e/mg$`), r2 = c.readout(T`string angle $\theta$`), r3 = c.readout('the pair'), r4 = c.readout('lines of force drawn');
     return (t, dt) => {
       const sg = sign.i ? -1 : 1, want = solve(sg); th += (want - th) * Math.min(1, dt * 3.5); ball.set(PV.x + Ls * Math.sin(th), 0, PV.z - Ls * Math.cos(th));
       bp.visible = sg > 0; bn.visible = sg < 0; bp.position.copy(ball); bn.position.copy(ball); str.set([PV, ball]); beam.set([V(PV.x - .4, 0, PV.z), V(PV.x + .4, 0, PV.z)]); plumb.set([PV, V(PV.x, 0, PV.z - Ls)]);
@@ -632,7 +632,7 @@ const DEFS = [
       d.subVectors(ball, DC); const r = d.length(), F = S * Qs.value / (r * r); d.multiplyScalar(sg / r); aF.set(ball, tF.copy(ball).addScaledVector(d, F * 1.6)); tF.addScaledVector(d, .2); aW.set(ball, ball.clone().add(V(0, 0, -.5)));
       dome.material.uniforms.base.value = .04 + .16 * Qs.value;
       /* redraw the lines of force while the ball is moving, a few times a second */
-      if (Qs.value > .02) { if (Math.abs(want - th) > .002 || dirty < 2) { if (t - lastTrace > .18) { const o = traceField(lines, [[DC.x, DC.y, DC.z, 2 * Qs.value + .4], [ball.x, ball.y, ball.z, sg * .8]], { per: 10, rmax: 3.9, op: .6 }); lastTrace = t; dirty++; r4(`${o.total}, ${o.ends[1]} end on the ball`); } } lines.visible = true; } else { lines.visible = false; r4('none: the dome is uncharged'); }
+      if (Qs.value > .02) { if (Math.abs(want - th) > .002 || dirty < 2) { if (t - lastTrace > .18) { const o = traceField(lines, [[DC.x, DC.y, DC.z, 2 * Qs.value + .4], [ball.x, ball.y, ball.z, sg * .8]], { per: 10, rmax: 3.9, op: .6 }); lastTrace = t; dirty++; r4(`${o.total} in all, ${o.ends[1]} end on the ball`); } } lines.visible = true; } else { lines.visible = false; r4('none: the dome is uncharged'); }
       r1(num(F), 'pk'); r2(num(deg(th), 1) + '°'); r3(!Qs.value ? 'no force' : sg > 0 ? 'repels' : 'attracts', sg > 0 ? 'am' : 'cy');
     };
   } },
